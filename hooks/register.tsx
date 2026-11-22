@@ -97,6 +97,8 @@ const STORE_WAIT_MS = 5000
 /** What a tool answers while the session moves to another folder, before it has read that folder's tasks. */
 const MOVING = 'This session is still joining its project: the task store is slow to answer. Try again in a moment.'
 
+const HEADLESS = 'This session runs with no one to see a task: say what you need from the user in your output instead.'
+
 /** The pane the tasks wait in, and the command that opens it. */
 const PANE = 'my-tasks'
 const PANE_TITLE = 'My tasks'
@@ -239,6 +241,8 @@ type Synced = 'same' | 'lost' | 'joined'
 
 /** What the module tracks beside `$.state`; a hot reload starts it over. */
 const live = {
+  /** Started with no one in front of it (a headless run): it holds no task, and its Claude has no task tools. */
+  isHeadless: false,
   sessionId: '',
   root: '',
   /** The folder the latest join is for, set as it is asked: `root` follows in queue order. */
@@ -320,6 +324,15 @@ function working(): boolean {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    // No one sees a pane there: a headless run takes on no task (a session
+    // that holds them, and stays alive, keeps them from every pane), and its
+    // Claude assigns none.
+    live.isHeadless = e.isInteractive === false
+
+    if (live.isHeadless) {
+      return next(e)
+    }
+
     for (const tool of TOOLS) {
       await $.tool.register(tool)
     }
@@ -334,6 +347,11 @@ export const register: Register = on => {
   // project. After /clear or a resume the process goes on as another session
   // with no session.start, so it joins the project again here.
   on('session.end', async ($, e, next) => {
+    // A headless session never joined: nothing to write, and no session to join after /clear.
+    if (live.isHeadless) {
+      return next(e)
+    }
+
     live.heartbeat?.cancel()
     live.heartbeat = null
     live.endedMs = await $.clock.now()
@@ -382,6 +400,10 @@ export const register: Register = on => {
   on('tool.describe', { tool: WITHDRAW }, async ($, e, next) => ({ ...(await next(e)), isDeferred: false }))
 
   on('tool.call', { tool: ASSIGN }, async ($, e) => {
+    if (live.isHeadless) {
+      return { deny: HEADLESS }
+    }
+
     if (e.agentId !== undefined) {
       return { deny: 'Only the main agent assigns tasks to the user. Say what you need from the user in your result instead.' }
     }
@@ -456,6 +478,10 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: LIST }, async ($, e) => {
+    if (live.isHeadless) {
+      return { deny: HEADLESS }
+    }
+
     if (live.moving > 0) {
       return { deny: MOVING }
     }
@@ -489,6 +515,10 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: WITHDRAW }, async ($, e) => {
+    if (live.isHeadless) {
+      return { deny: HEADLESS }
+    }
+
     if (e.agentId !== undefined) {
       return { deny: 'Only the main agent withdraws tasks.' }
     }
@@ -648,7 +678,7 @@ export const register: Register = on => {
     const composed = await next(e)
     const isReachable = e.tools.some(tool => tool === ASSIGN || tool === 'ToolSearch')
 
-    if (!isReachable || e.traits.includes('print') || e.traits.includes('bare')) {
+    if (!isReachable || live.isHeadless || e.traits.includes('print') || e.traits.includes('bare')) {
       return composed
     }
 

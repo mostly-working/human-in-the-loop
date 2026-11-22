@@ -2742,6 +2742,33 @@ describe('across sessions', () => {
     expect(String((again as { result?: unknown }).result)).toContain('Task #3 already asks')
   })
 
+  test('a headless session takes on no task, offers no task tools and no steering, and joins nothing after /clear', async ($, on) => {
+    const { world, clock } = seat(on, {
+      [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 8 },
+    })
+    on('prompt.compose', () => ({ sections: [] }))
+    const before = structuredClone(world.store)
+
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: false })
+    expect(world.status).toBeUndefined()
+    expect(world.store).toEqual(before)
+
+    for (const call of [KEY_TASK, { tool: LIST, input: {} }, { tool: WITHDRAW, input: { id: 7 } }]) {
+      expect((await $.tool.call(call as typeof KEY_TASK)) as { deny?: unknown }).toEqual({ deny: expect.stringContaining('no one to see a task') })
+    }
+
+    // No steering toward tools it refuses (no `print` trait here), and no join after /clear either.
+    const composed = await $.prompt.compose({ model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: ['terminal'], outputStyle: null, tools: ['Bash', 'ToolSearch'], traits: [] })
+    expect(composed.sections).toEqual([])
+    world.sessionId = 'session-2'
+    await $.session.end({ reason: 'clear', sessionId: 'session-1', resume: { id: 'session-1' } })
+    await clock.advance(60_000)
+    await clock.settle()
+
+    expect(world.store).toEqual(before)
+    expect(world.status).toBeUndefined()
+  })
+
   test("a task stored twice keeps the copy the user responded to, under the first copy's number", async ($, on) => {
     const answered = { ...ROTATE, id: 12, state: 'done', update: 'pending', answer: 'Rotated.', updatedMs: 9 }
     const { world } = seat(on, {
