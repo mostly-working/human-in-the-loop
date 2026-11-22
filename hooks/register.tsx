@@ -415,9 +415,14 @@ export const register: Register = on => {
       return { result: `Task #${same.id} already asks the user for this ("${same.title}"); nothing new was assigned.` }
     }
 
-    if (active.length >= MAX_OPEN) {
+    // Tasks taken on from an earlier session were asked by a Claude whose
+    // conversation this one doesn't have: they don't count against its own.
+    const sessionId = await $.session.id()
+    const own = active.filter(task => task.sessionId === sessionId)
+
+    if (own.length >= MAX_OPEN) {
       return {
-        deny: `The user already has ${MAX_OPEN} open tasks. Withdraw one you no longer need, or wait for them to act (list_tasks shows them).`,
+        deny: `The user already has ${MAX_OPEN} open tasks from you. Withdraw one you no longer need, or wait for them to act (list_tasks shows them).`,
       }
     }
 
@@ -430,7 +435,7 @@ export const register: Register = on => {
       update: 'none',
       // The conversation's own: until it joins the project (a store slow
       // after /clear), the process still acts for the one it left.
-      sessionId: await $.session.id(),
+      sessionId,
       createdMs: nowMs,
       updatedMs: nowMs,
     }
@@ -447,7 +452,7 @@ export const register: Register = on => {
       $.ui.toast(`Claude assigned you a task: ${printable(task.title, MAX_TITLE)}. See /my-tasks`)
     }
 
-    return { result: assignedOf(task, active.length + 1) }
+    return { result: assignedOf(task, own.length + 1) }
   })
 
   on('tool.call', { tool: LIST }, async ($, e) => {

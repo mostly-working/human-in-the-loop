@@ -240,7 +240,7 @@ An answer that looks like a secret (`sk_live_`, `sk-ant-`, `AKIA…`, `ghp_`, `x
 
 | Risk | Guard |
 |---|---|
-| Task spam | At most 5 open tasks. The sixth is refused: "Resolve or withdraw one first." The description says one task per need. |
+| Task spam | At most 5 open tasks of Claude's own: the sixth is refused. Tasks taken on from an earlier session don't count, since this Claude never asked them and can't know if they still matter. The description says one task per need. |
 | Asking for what Claude can do | The description scopes tasks to what only the user can do. |
 | Duplicates | A title equal to an open task's (after normalizing) returns the existing id instead of a new one. |
 | Claude reminding too much | Claude is told the user sees open tasks in the pane and under `/my-tasks`; it may still remind them of one it is blocked on. |

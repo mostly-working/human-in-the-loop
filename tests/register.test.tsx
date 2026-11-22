@@ -407,7 +407,7 @@ describe('assigning', () => {
     }
 
     const sixth = await $.tool.call({ ...KEY_TASK, title: 'One task too many' })
-    expect((sixth as { deny?: string }).deny).toContain('already has 5 open tasks')
+    expect((sixth as { deny?: string }).deny).toContain('already has 5 open tasks from you')
   })
 
   test("the tools stay in the prompt's list, where the engine puts an MCP tool behind ToolSearch", async ($, on) => {
@@ -2720,6 +2720,26 @@ describe('across sessions', () => {
     const context = await $.prompt.context({ blocks: [] })
     expect(context.blocks.at(-1)?.text).not.toContain('#11')
     expect(context.blocks.at(-1)?.text).not.toContain('#12')
+  })
+
+  test("tasks taken on from an earlier session don't count against the session's own open tasks", async ($, on) => {
+    const earlierOnes = [1, 2, 3, 4, 5].map(n => ({ ...ROTATE, id: n, title: `Earlier ask number ${n}`, createdMs: n }))
+    const { world } = seat(on, {
+      [KEYS.session('session-0')]: { tasks: earlierOnes, seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 6 },
+    })
+    await start($)
+
+    expect(world.status).toBe('☐ 5 tasks for you · /my-tasks')
+    const context = await $.prompt.context({ blocks: [] })
+    expect(context.blocks.at(-1)?.text).toContain("asked by a Claude whose conversation you don't have")
+
+    const assigned = await $.tool.call(KEY_TASK)
+    expect(String((assigned as { result?: unknown }).result)).toContain('Assigned task #6')
+    expect(String((assigned as { result?: unknown }).result)).toContain('Open tasks: 1 of 5.')
+
+    // A title an earlier session already asks is still not asked twice.
+    const again = await $.tool.call({ ...KEY_TASK, title: 'Earlier ask number 3' })
+    expect(String((again as { result?: unknown }).result)).toContain('Task #3 already asks')
   })
 
   test("a task stored twice keeps the copy the user responded to, under the first copy's number", async ($, on) => {

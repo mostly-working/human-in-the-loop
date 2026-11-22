@@ -168,10 +168,17 @@ export function contextOf(shown: readonly Task[], sessionId: string): string {
     return isActive(task) ? `#${task.id} ${task.state}${earlier}: ${task.title}. ${task.why}` : newsOf(task, false)
   })
 
+  const hasEarlier = shown.some(task => isActive(task) && task.sessionId !== sessionId)
+
   return [
     'Tasks you gave the user, through the Human in the loop tools (assign_task, list_tasks, withdraw_task):',
     ...lines,
     'The user sees them in their My tasks pane, or with /my-tasks. Withdraw any you no longer need.',
+    ...(hasEarlier
+      ? [
+          "A task from an earlier session was asked by a Claude whose conversation you don't have: leave it with the user rather than ask about it again, and withdraw it when you know it is resolved. It doesn't count against your open tasks.",
+        ]
+      : []),
   ].join('\n')
 }
 

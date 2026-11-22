@@ -68,7 +68,7 @@ It never draws in the band above the prompt, so it works beside band mods such a
 
 ## Guardrails
 
-- At most 5 open tasks at a time.
+- At most 5 open tasks from one Claude at a time; tasks it took on from an earlier session don't count.
 - The same ask twice is one task.
 - Only the main agent assigns tasks; a subagent reports what it needs in its result.
 - An answer that looks like a secret (an API key, a token, a private key) is held with a warning before it is sent.
