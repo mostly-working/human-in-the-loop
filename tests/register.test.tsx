@@ -2698,6 +2698,20 @@ describe('across sessions', () => {
     expect(String((assigned as { result?: unknown }).result)).toContain('Assigned task #9')
   })
 
+  test('two sessions that took one quiet session on at once both hold its task: the next session takes it on once', async ($, on) => {
+    // Sessions 2 and 3 joined at the same moment, each before the other had written: both took #7 on from quiet session 0.
+    const note = { 'session-0': { tasks: [{ id: 7, createdMs: 0 }], atMs: NOW - 120_000 } }
+    const { world } = seat(on, {
+      [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW - 600_000, nextId: 8 },
+      [KEYS.session('session-2')]: { tasks: [ROTATE], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 8, took: note },
+      [KEYS.session('session-3')]: { tasks: [ROTATE], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 8, took: note },
+    })
+    await start($)
+
+    expect(world.status).toBe('☐ 1 task for you · /my-tasks')
+    expect(slotsIn(world.store)['session-1']?.tasks.map(task => task.id)).toEqual([7])
+  })
+
   test('a slot its session writes again after this one read it stays', async ($, on) => {
     const { world } = seat(on, { [KEYS.session('session-x')]: { tasks: [], seenMs: NOW - 10 * 60_000, nextId: 9 } })
     // Session x comes back as this session writes its slot, before x's empty one is removed.
