@@ -2698,6 +2698,56 @@ describe('across sessions', () => {
     expect(String((assigned as { result?: unknown }).result)).toContain('Assigned task #9')
   })
 
+  test('one task stored twice, under two numbers or in two slots, is taken on once', async ($, on) => {
+    // 0.1.4 compared numbers only: a task it found in two slots it took on twice, the copy under a new number.
+    const copy = { ...ROTATE, id: 12 }
+    const quiet = { ...ROTATE, id: 8, title: 'Approve the staging migration', sessionId: 'session-x', createdMs: 5 }
+    const { world } = seat(on, {
+      'tasks:/repo': {
+        nextId: 13,
+        sessions: {
+          'session-0': { tasks: [ROTATE, copy], seenMs: NOW - 60_000, endedMs: NOW - 60_000 },
+          'session-x': { tasks: [quiet], seenMs: NOW - 10 * 60_000 },
+          'session-y': { tasks: [ROTATE, { ...quiet, id: 11 }], seenMs: NOW - 60_000, endedMs: NOW - 60_000 },
+        },
+      },
+    })
+    await start($)
+
+    expect(world.status).toBe('☐ 2 tasks for you · /my-tasks')
+    expect(slotsIn(world.store)['session-1']?.tasks.map(task => task.id)).toEqual([7, 8])
+
+    const context = await $.prompt.context({ blocks: [] })
+    expect(context.blocks.at(-1)?.text).not.toContain('#11')
+    expect(context.blocks.at(-1)?.text).not.toContain('#12')
+  })
+
+  test("a task stored twice keeps the copy the user responded to, under the first copy's number", async ($, on) => {
+    const answered = { ...ROTATE, id: 12, state: 'done', update: 'pending', answer: 'Rotated.', updatedMs: 9 }
+    const { world } = seat(on, {
+      [KEYS.session('session-0')]: { tasks: [ROTATE, answered], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 13 },
+    })
+    await start($)
+
+    expect(world.status).toBe('✓ 1 not sent yet · /my-tasks')
+    expect(slotsIn(world.store)['session-1']?.tasks).toEqual([{ ...answered, id: 7 }])
+  })
+
+  test('two copies of a task that both carry a response not sent yet are both kept, so neither response is lost', async ($, on) => {
+    const rejected = { ...ROTATE, state: 'rejected', update: 'pending', reason: 'Not mine', updatedMs: 5 }
+    const done = { ...ROTATE, id: 12, state: 'done', update: 'pending', answer: 'Rotated', updatedMs: 9 }
+    const { world } = seat(on, {
+      [KEYS.session('session-0')]: { tasks: [rejected], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 8 },
+      [KEYS.session('session-y')]: { tasks: [done], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 13 },
+    })
+    await start($)
+
+    expect(slotsIn(world.store)['session-1']?.tasks.map(task => [task.id, task.state])).toEqual([
+      [7, 'rejected'],
+      [12, 'done'],
+    ])
+  })
+
   test('a slot its session writes again after this one read it stays', async ($, on) => {
     const { world } = seat(on, { [KEYS.session('session-x')]: { tasks: [], seenMs: NOW - 10 * 60_000, nextId: 9 } })
     // Session x comes back as this session writes its slot, before x's empty one is removed.

@@ -1,5 +1,5 @@
 import type { Task, TaskRef, Took } from '../types'
-import { isShown } from './tasks'
+import { isActive, isShown } from './tasks'
 
 /** How often a live session says so in the project's store. */
 export const HEARTBEAT_MS = 60_000
@@ -264,6 +264,18 @@ const isSameRef = (one: TaskRef, other: TaskRef) => one.id === other.id && one.c
 /** Whether `one` and `other` are one task: a number alone can name two, drawn by two sessions at once. */
 export const isSameTask = (one: Task, other: Task) => one.sessionId === other.sessionId && isSameRef(one, other)
 
+/**
+ * Whether `one` and `other` are one ask under any number: assigned by one
+ * session at one moment, asking the same thing in the same words. They may
+ * differ in what the user did with it. 0.1.4 compared numbers only, and a
+ * task it found in two slots it took on twice, the copy under a new number.
+ */
+const isCopyOf = (one: Task, other: Task) =>
+  one.sessionId === other.sessionId &&
+  one.createdMs === other.createdMs &&
+  (['title', 'why', 'kind', 'doneWhen'] as const).every(key => one[key] === other[key]) &&
+  (one.options ?? []).join('\n') === (other.options ?? []).join('\n')
+
 /** The refs of `refs` that `others` doesn't name. */
 const without = (refs: readonly TaskRef[], others: readonly TaskRef[]) => refs.filter(ref => !others.some(other => isSameRef(other, ref)))
 
@@ -419,6 +431,22 @@ export function adopt(project: Project, sessionId: string, nowMs: number, known:
     const held = heldIn(project, id, slot)
 
     for (const task of held) {
+      const copy = adopted.findIndex(one => isCopyOf(one, task))
+
+      // One task stored twice is taken on once, under the number met first; a
+      // response the user gave to either copy is what stays. Two copies each
+      // carrying a response not sent yet both stay, so neither is lost.
+      if (copy !== -1) {
+        if (isActive(adopted[copy]!) && !isActive(task)) {
+          adopted[copy] = { ...task, id: adopted[copy]!.id }
+          continue
+        }
+
+        if (isActive(task) || isActive(adopted[copy]!)) {
+          continue
+        }
+      }
+
       if (adopted.some(one => one.id === task.id) || drawn.includes(task.id)) {
         renumbered.push({ task, id: nextId })
         adopted.push({ ...task, id: nextId++ })
