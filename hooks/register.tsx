@@ -76,16 +76,18 @@ const LIST = 'mcp__human-in-the-loop__list_tasks'
 const WITHDRAW = 'mcp__human-in-the-loop__withdraw_task'
 
 /**
- * Three lines at the end of the system prompt: where an ask for the user goes
+ * Four lines at the end of the system prompt: where an ask for the user goes
  * so it stays in front of them, that a review is one even when the reply asks
  * for it too (the user is often busy and lets the reply's question go by),
- * and where they see it. Said as what to do,
+ * where they see it, and that one the user answered in the chat, or no longer
+ * needed, is withdrawn. Said as what to do,
  * never what not to: nothing here stops Claude reminding the user of a task.
  */
 const STEERING = [
   "When you need something only the user can do (a secret put in place, an action on their machine or an account you can't reach, a decision that's theirs), assign it with mcp__human-in-the-loop__assign_task so it stays in front of them until they act on it.",
   'That includes asking the user to review or approve your work: assign it as a task even when you also ask in your reply, since they may be busy with other things when you ask, and the task keeps it in front of them.',
   'The user sees open tasks in their My tasks pane, or opens it with /my-tasks, and their response reaches you as a message.',
+  'When the user answers a task in the chat, or what it asks for is no longer needed (you found it yourself), withdraw it with mcp__human-in-the-loop__withdraw_task in that turn, so the pane holds only what still waits on them; a task you only mention or ask about again in your reply stays.',
 ].join('\n')
 
 /** Resolutions pressed this close together go to Claude as one message. */
